@@ -7,7 +7,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Conventional Changelog](https://github.com/conventional-changelog/conventional-changelog-config-spec/blob/master/versions/2.2.0/README.md),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [v0.1.13](https://github.com/liblaf/github-bot/releases/tag/v0.1.13) - 2026-11-28
+## [v0.1.14](https://github.com/liblaf/github-bot/releases/tag/v0.1.14) - 2026-12-12
+
+### 🐛 Bug Fixes
+
+- **(deps)** update dependency hono to v5 (#339) - [3bbdc7e](https://github.com/liblaf/github-bot/commit/3bbdc7e0ca291635b70b0edd93a8910af4440501) by [@renovate[bot]](https://github.com/apps/renovate)
+
+### ⚙️ Continuous Integrations
+
+- **(deps)** update liblaf/actions digest to 0a91196 (#332) - [cfe0c9c](https://github.com/liblaf/github-bot/commit/cfe0c9c41d178b4e47debda2baf6467169ddacb9) by [@renovate[bot]](https://github.com/apps/renovate)
+
+### ❤️ Contributors
+
+- [@renovate[bot]](https://github.com/apps/renovate)
+- [@liblaf-copier[bot]](https://github.com/apps/liblaf-copier)
+
+## [v0.1.13](https://github.com/liblaf/github-bot/releases/tag/v0.1.13) - 2026-11-29
 
 ### ⚙️ Continuous Integrations
 
@@ -15,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❤️ Contributors
 
+- [@liblaf-release-please[bot]](https://github.com/apps/liblaf-release-please)
 - [@renovate[bot]](https://github.com/apps/renovate)
 - [@liblaf-copier[bot]](https://github.com/apps/liblaf-copier)
 
