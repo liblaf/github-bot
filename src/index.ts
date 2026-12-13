@@ -4,7 +4,7 @@ import type { WorkflowEvent, WorkflowStep } from "cloudflare:workers";
 import { NonRetryableError } from "cloudflare:workflows";
 
 import { Pending, Problem } from "./github";
-import { dispatchAll, installation } from "./jobs";
+import { dispatchAll, findInstallation, installation } from "./jobs";
 import type { Job } from "./jobs";
 import { syncActions, syncPages } from "./sync/actions";
 import { syncEnvironments } from "./sync/environments";
@@ -28,7 +28,7 @@ async function guarded<T>(operation: () => Promise<T>): Promise<T> {
     if (error instanceof Pending) throw new Error(error.message);
     if (error instanceof RequestError) {
       const id = error.response?.headers["x-github-request-id"];
-      const message = `GitHub HTTP ${error.status}${id ? ` (${id})` : ""}`;
+      const message = `GitHub ${error.request.method} HTTP ${error.status}${id ? ` (${id})` : ""}`;
       if ([400, 401, 404, 422].includes(error.status)) throw new NonRetryableError(message);
       throw new Error(message);
     }
@@ -48,7 +48,15 @@ export class SettingsWorkflow extends WorkflowEntrypoint<CloudflareBindings, Job
     step: WorkflowStep,
   ): Promise<number | SyncResult> {
     if (job.mode === "all" || job.mode === "weekly") {
-      return step.do("dispatch", { retries }, () => guarded(() => dispatchAll(this.env, job)));
+      const installationId =
+        job.mode === "weekly"
+          ? await step.do("find installation", { retries }, () =>
+              guarded(() => findInstallation(this.env)),
+            )
+          : job.installationId;
+      return step.do("dispatch", { retries }, () =>
+        guarded(() => dispatchAll(this.env, { ...job, installationId })),
+      );
     }
 
     if (job.delaySeconds) await step.sleep("stagger sync", `${job.delaySeconds} seconds`);
@@ -77,7 +85,7 @@ export class SettingsWorkflow extends WorkflowEntrypoint<CloudflareBindings, Job
           guarded(async () => {
             // Reuse the scoped token in memory only. Recheck eligibility on retry or replay.
             if (!ctx || attempt > 1) {
-              const { github } = await installation(this.env, job);
+              const github = await installation(this.env, job.installationId, job.repositoryId);
               ctx = await loadRepository(github, job);
             }
             return sync(ctx);

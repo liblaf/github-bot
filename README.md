@@ -4,7 +4,7 @@ The `liblaf-settings` GitHub App initializes new `liblaf` repositories from [lib
 
 ## Weekly sync
 
-Every Sunday at 00:00 UTC (08:00 Singapore time), the [Cron Trigger](wrangler.toml) applies the same changes as `reconcile-all` with `dry_run=false`. The Worker looks up the App installation on `liblaf/.github`. Eligible repositories start 10 seconds apart to spread out GitHub API requests. See the [sync policy](docs/settings.md) for repository exclusions and secret handling.
+Every Sunday at 00:00 UTC (08:00 Singapore time), the [Cron Trigger](wrangler.toml) applies the same changes as `reconcile-all` with `dry_run=false`. The Worker looks up the App installation on the `liblaf` account. Eligible repositories start 10 seconds apart to spread out GitHub API requests. See the [sync policy](docs/settings.md) for repository exclusions and secret handling.
 
 The weekly Workflow IDs are `weekly-YYYY-MM-DD-<repository-id>` using the scheduled UTC date. The parent uses the ID of `liblaf/github-bot`. To sync before the next run, use a manual dispatch.
 
