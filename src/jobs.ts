@@ -1,6 +1,6 @@
 import type { Octokit } from "@octokit/core";
 
-import { appClient, appName, check, Client, pages } from "./github";
+import { appClient, appName, check, Client, list, pages } from "./github";
 
 export const ownerId = 30631553;
 export const source = { owner: "liblaf", repo: ".github" };
@@ -51,13 +51,16 @@ export type Job = RepositoryJob | BulkJob;
 
 export async function findInstallation(env: CloudflareBindings): Promise<number> {
   const app = appClient(env.APP_CLIENT_ID, env.APP_PRIVATE_KEY);
-  const { data } = await app.request("GET /users/{username}/installation", {
-    username: source.owner,
-  });
-  check(data.app_slug === appName, "Unexpected GitHub App");
-  check(data.target_id === ownerId, "Unexpected installation owner");
-  check(!data.suspended_at, "GitHub App installation suspended");
-  return data.id;
+  const { data: identity } = await app.request("GET /app");
+  check(identity?.slug, "Missing GitHub App identity");
+  check(identity.slug === appName, `Expected ${appName}, authenticated as ${identity.slug}`);
+  const installs = await list(
+    async (page) => (await app.request("GET /app/installations", page)).data,
+  );
+  const match = installs.find((item) => item.target_id === ownerId);
+  check(match, `No installation of ${appName} found on ${source.owner}`);
+  check(!match.suspended_at, "GitHub App installation suspended");
+  return match.id;
 }
 
 export async function installation(
