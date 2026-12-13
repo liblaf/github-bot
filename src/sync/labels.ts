@@ -2,14 +2,39 @@ import { Buffer } from "node:buffer";
 
 import { parse } from "yaml";
 
-import { check, list, Pending } from "../github";
+import { check, Pending } from "../github";
 import { source } from "../jobs";
 import type { Context } from "./repository";
 
 type Label = { name: string; color: string; description?: string | null };
-type CurrentLabel = Label & { node_id: string };
+type CurrentLabel = Label & {
+  id: string;
+  issues: { totalCount: number };
+  pullRequests: { totalCount: number };
+};
+type LabelPage = {
+  nodes: CurrentLabel[];
+  pageInfo: { hasNextPage: boolean; endCursor: string | null };
+};
 type Definition = Label & { aliases: string[] };
-type Change = Label & { id?: string; previous?: string };
+type Change = (Label & { id?: string; previous?: string }) | { id: string; remove: string };
+
+const labelsQuery = `
+  query Labels($id: ID!, $cursor: String) {
+    node(id: $id) {
+      ... on Repository {
+        labels(first: 100, after: $cursor) {
+          nodes {
+            id name color description
+            issues(first: 1, states: [OPEN, CLOSED]) { totalCount }
+            pullRequests(first: 1, states: [OPEN, CLOSED, MERGED]) { totalCount }
+          }
+          pageInfo { hasNextPage endCursor }
+        }
+      }
+    }
+  }
+`;
 
 export function parseLabels(text: string): Definition[] {
   const data: unknown = parse(text, { maxAliasCount: 0 });
@@ -58,13 +83,22 @@ export function labelChanges(desired: Definition[], existing: CurrentLabel[]): C
       check(old.length <= 1, "Multiple aliases match the same label");
       match = old[0];
     }
-    if (!match) changes.push(label);
-    else if (
+    if (!match) {
+      changes.push(label);
+      continue;
+    }
+    byName.delete(match.name.toLowerCase());
+    if (
       match.name !== label.name ||
       match.color.toLowerCase() !== label.color ||
       (match.description ?? "") !== label.description
     ) {
-      changes.push({ ...label, id: match.node_id, previous: match.name });
+      changes.push({ ...label, id: match.id, previous: match.name });
+    }
+  }
+  for (const { id, name, issues, pullRequests } of byName.values()) {
+    if (issues.totalCount === 0 && pullRequests.totalCount === 0) {
+      changes.push({ id, remove: name });
     }
   }
   return changes;
@@ -75,8 +109,15 @@ async function writeBatch({ github, repository }: Context, changes: Change[]): P
   const types: string[] = [];
   const fields: string[] = [];
   const variables: Record<string, unknown> = {};
-  for (const [i, { previous: _, ...label }] of changes.entries()) {
+  for (const [i, change] of changes.entries()) {
     const key = `label${i}`;
+    if ("remove" in change) {
+      types.push(`$${key}: DeleteLabelInput!`);
+      fields.push(`${key}: deleteLabel(input: $${key}) { clientMutationId }`);
+      variables[key] = { id: change.id };
+      continue;
+    }
+    const { previous: _, ...label } = change;
     const method = label.id ? "updateLabel" : "createLabel";
     types.push(`$${key}: ${label.id ? "Update" : "Create"}LabelInput!`);
     fields.push(`${key}: ${method}(input: $${key}) { label { id } }`);
@@ -88,8 +129,24 @@ async function writeBatch({ github, repository }: Context, changes: Change[]): P
   );
 }
 
+async function readLabels({ github, repository }: Context): Promise<CurrentLabel[]> {
+  const current: CurrentLabel[] = [];
+  let cursor: string | null = null;
+  for (;;) {
+    const result: { node: { labels: LabelPage } } = await github.graphql(labelsQuery, {
+      id: repository.node_id,
+      cursor,
+    });
+    const { nodes, pageInfo } = result.node.labels;
+    current.push(...nodes);
+    if (!pageInfo.hasNextPage) return current;
+    check(pageInfo.endCursor, "Missing label page cursor");
+    cursor = pageInfo.endCursor;
+  }
+}
+
 export async function syncLabels(ctx: Context): Promise<string[]> {
-  const { github, target, job } = ctx;
+  const { github, job } = ctx;
   const { data } = await github.request("GET /repos/{owner}/{repo}/contents/{path}", {
     ...source,
     path: ".github/labels.yaml",
@@ -99,22 +156,15 @@ export async function syncLabels(ctx: Context): Promise<string[]> {
     "Missing labels.yaml",
   );
   const desired = parseLabels(Buffer.from(data.content, "base64").toString());
-  const read = async () => {
-    const current = await list(async (page) => {
-      const { data } = await github.request("GET /repos/{owner}/{repo}/labels", {
-        ...target,
-        ...page,
-      });
-      return data;
-    });
-    return labelChanges(desired, current);
-  };
+  const read = async () => labelChanges(desired, await readLabels(ctx));
   const changes = await read();
   if (!job.dryRun && changes.length) {
     for (let i = 0; i < changes.length; i += 25) await writeBatch(ctx, changes.slice(i, i + 25));
     if ((await read()).length) throw new Pending("Labels differ after update");
   }
-  return changes.map(({ name, previous }) => {
+  return changes.map((change) => {
+    if ("remove" in change) return `delete ${change.remove}`;
+    const { name, previous } = change;
     if (!previous) return `create ${name}`;
     if (previous === name) return `update ${name}`;
     return `rename ${previous} to ${name}`;

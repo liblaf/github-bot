@@ -19,7 +19,8 @@
 ## Rulesets and labels
 
 - [Rulesets](../src/sync/rulesets.ts) match by target and name. Copy repository rules and bypass actors. New repository initialization only adds missing rulesets. Weekly sync and manual applies also update matching rulesets that differ. Active branch creation restrictions wait for the first push.
-- [Labels](../src/sync/labels.ts) follow [labels.yaml](https://github.com/liblaf/.github/blob/main/.github/labels.yaml). Use a six-digit hex color. An exact name takes priority over aliases. A single matching alias is renamed in place. Multiple matches fail the step. Unrelated labels stay in place.
+- [Labels](../src/sync/labels.ts) follow [labels.yaml](https://github.com/liblaf/.github/blob/main/.github/labels.yaml). Use a six-digit hex color. An exact name takes priority over aliases. A single matching alias is renamed in place. Multiple matching aliases without an exact name fail the step.
+- Each sync deletes extra labels only when no issue or pull request uses them. Closed issues and closed or merged pull requests count as usage. A preview lists proposed deletions without applying them.
 
 ## Actions and Pages
 
