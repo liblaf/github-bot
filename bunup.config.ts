@@ -1,10 +1,11 @@
-import { defineConfig } from "bunup";
+import type { DefineConfigItem } from "bunup";
 
-export default defineConfig({
+export default {
   entry: ["src/index.ts"],
+  external: ["cloudflare:workers", "cloudflare:workflows"],
   minify: true,
   dts: true,
   sourcemap: true,
   exports: true,
   unused: true,
-});
+} satisfies DefineConfigItem;

@@ -1,8 +1,7 @@
 {
   "name": "@liblaf/github-bot",
   "version": "0.1.13",
-  "description": "",
-  "keywords": [],
+  "description": "Sync liblaf repository settings with a GitHub App on Cloudflare Workers.",
   "homepage": "https://github.com/liblaf/github-bot",
   "bugs": {
     "url": "https://github.com/liblaf/github-bot/issues"
@@ -18,7 +17,6 @@
     "type": "github",
     "url": "https://github.com/liblaf/github-bot?sponsor=1"
   },
-  "bin": {},
   "files": [
     "dist"
   ],
@@ -41,11 +39,12 @@
   },
   "scripts": {
     "build": "bunup",
+    "check": "bun run fmt:check && bun run lint && bun run type-check && bun test && bun run build && wrangler deploy --dry-run",
     "dev": "wrangler dev --port 8787",
     "dev-proxy": "smee --port 8787 --path '/api/github/webhooks'",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
-    "generate-types": "wrangler types --env-file '.dev.vars.example' --env-interface 'CloudflareBindings'",
+    "generate-types": "wrangler types --env-interface CloudflareBindings",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "prepack": "bun run build",
@@ -54,12 +53,16 @@
     "update": "bun update --latest && bun install"
   },
   "dependencies": {
-    "@octokit/webhooks": "^14.2.0",
-    "hono": "^5.0.0",
-    "octokit": "^5.0.5"
+    "@octokit/auth-app": "^8.3.1",
+    "@octokit/core": "^7.0.8",
+    "@octokit/request-error": "^7.1.2",
+    "@octokit/webhooks-methods": "^6.0.0",
+    "@serenity-kit/noble-sodium": "^0.2.3",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@liblaf/config": "0.3.2",
+    "@types/bun": "^1.4.5",
     "@types/node": "26.6.11",
     "bunup": "0.16.32",
     "oxfmt": "0.82.0",
@@ -68,6 +71,5 @@
     "smee-client": "5.0.0",
     "typescript": "7.0.2",
     "wrangler": "4.172.1"
-  },
-  "readme": "./README.md"
+  }
 }

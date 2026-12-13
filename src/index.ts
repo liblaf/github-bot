@@ -1,70 +1,90 @@
-import crypto from "node:crypto";
+import { RequestError } from "@octokit/request-error";
+import { WorkflowEntrypoint } from "cloudflare:workers";
+import type { WorkflowEvent, WorkflowStep } from "cloudflare:workers";
+import { NonRetryableError } from "cloudflare:workflows";
 
-import { createWebMiddleware } from "@octokit/webhooks";
-import type { Context as HonoContext } from "hono";
-import { Hono } from "hono";
-import { env } from "hono/adapter";
-import type { Octokit } from "octokit";
-import { App } from "octokit";
+import { Pending, Problem } from "./github";
+import { dispatchAll, installation } from "./jobs";
+import type { Job } from "./jobs";
+import { syncActions, syncPages } from "./sync/actions";
+import { syncEnvironments } from "./sync/environments";
+import { syncLabels } from "./sync/labels";
+import { loadRepository, syncGeneral } from "./sync/repository";
+import type { Context } from "./sync/repository";
+import { syncRulesets } from "./sync/rulesets";
 
-const GITHUB_REPO: string = "github-bot";
-type Context = HonoContext<{ Bindings: CloudflareBindings }>;
+export { default } from "./webhook";
 
-function onRepositoryCreated(app: App): void {
-  app.webhooks.on("repository.created", async ({ payload }) => {
-    const { repository } = payload;
-    if (repository.archived || repository.fork) return;
-    const { data: installation } = await app.octokit.rest.apps.getRepoInstallation({
-      owner: repository.owner.login,
-      repo: GITHUB_REPO,
-    });
-    const octokit: Octokit = await app.getInstallationOctokit(installation.id);
-    await octokit.rest.repos.createDispatchEvent({
-      owner: repository.owner.login,
-      repo: GITHUB_REPO,
-      event_type: "repository.created",
-      client_payload: {
-        owner: repository.owner.login,
-        repo: repository.name,
-        repository: repository.full_name,
-      },
-    });
-  });
+const retries = { limit: 3, delay: "10 seconds", backoff: "exponential" } as const;
+// An empty repository needs time for the first push before we restrict branch creation.
+const branchRetries = { ...retries, limit: 10, delay: "1 minute" } as const;
+
+// Never persist request bodies, authorization headers or raw GitHub errors.
+async function guarded<T>(operation: () => Promise<T>): Promise<T> {
+  try {
+    return await operation();
+  } catch (error) {
+    if (error instanceof Problem) throw new NonRetryableError(error.message);
+    if (error instanceof Pending) throw new Error(error.message);
+    if (error instanceof RequestError) {
+      const id = error.response?.headers["x-github-request-id"];
+      const message = `GitHub HTTP ${error.status}${id ? ` (${id})` : ""}`;
+      if ([400, 401, 404, 422].includes(error.status)) throw new NonRetryableError(message);
+      throw new Error(message);
+    }
+    throw new Error("Unexpected sync failure");
+  }
 }
 
-function newGitHubApp(c: Context): App {
-  const appId: string = env(c).APP_ID;
-  const privateKey: string = crypto
-    .createPrivateKey(env(c).PRIVATE_KEY)
-    .export({ type: "pkcs8", format: "pem" })
-    .toString();
-  const webhookSecret: string = env(c).WEBHOOK_SECRET;
-  const app = new App({
-    appId,
-    log: console,
-    privateKey,
-    webhooks: { secret: webhookSecret },
-  });
-  app.webhooks.onError((event) => {
-    console.error(event);
-  });
-  onRepositoryCreated(app);
-  return app;
+type SyncResult = {
+  repositoryId: number;
+  dryRun: boolean;
+  results: Record<string, string[]>;
+};
+
+export class SettingsWorkflow extends WorkflowEntrypoint<CloudflareBindings, Job> {
+  override async run(
+    { payload: job }: WorkflowEvent<Job>,
+    step: WorkflowStep,
+  ): Promise<number | SyncResult> {
+    if (job.mode === "all") {
+      return step.do("dispatch", { retries }, () => guarded(() => dispatchAll(this.env, job)));
+    }
+
+    const sections = {
+      actions: syncActions,
+      general: syncGeneral,
+      labels: syncLabels,
+      environments: (ctx: Context) =>
+        syncEnvironments(ctx, {
+          settingsClientId: this.env.APP_CLIENT_ID,
+          // The template can select only these bindings, never the settings App's key.
+          secrets: { "bot/APP_PRIVATE_KEY": this.env.BOT_APP_PRIVATE_KEY },
+        }),
+      pages: syncPages,
+      rulesets: syncRulesets,
+    };
+
+    const results: Record<string, string[]> = {};
+    const failed: string[] = [];
+    let ctx: Context | undefined;
+    for (const [name, sync] of Object.entries(sections)) {
+      const policy = name === "rulesets" ? branchRetries : retries;
+      try {
+        results[name] = await step.do(name, { retries: policy }, ({ attempt }) =>
+          guarded(async () => {
+            // Reuse the scoped token in memory only. Recheck eligibility on retry or replay.
+            if (!ctx || attempt > 1)
+              ctx = await loadRepository(await installation(this.env, job), job);
+            return sync(ctx);
+          }),
+        );
+      } catch (error) {
+        ctx = undefined;
+        failed.push(error instanceof Error ? `${name} (${error.message})` : name);
+      }
+    }
+    if (failed.length) throw new Error(`Failed steps: ${failed.join(", ")}`);
+    return { repositoryId: job.repositoryId, dryRun: job.dryRun, results };
+  }
 }
-
-function newHonoApp(): Hono<{ Bindings: CloudflareBindings }> {
-  const app = new Hono<{ Bindings: CloudflareBindings }>();
-  app.post("/api/github/webhooks", async (c: HonoContext): Promise<any> => {
-    const app: App = newGitHubApp(c);
-    const middleware = createWebMiddleware(app.webhooks, {
-      path: c.req.path,
-      log: console,
-    });
-    return await middleware(c.req.raw);
-  });
-  return app;
-}
-
-const app: Hono<{ Bindings: CloudflareBindings }> = newHonoApp();
-
-export default app;

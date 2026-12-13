@@ -1,21 +1,15 @@
-# ref: <https://github.com/github/gitignore/blob/main/Node.gitignore>
-
-# shared
+node_modules/
+dist/
+*.tgz
 *.log
 *.log.*
 /playground/
 
-# Dependency directories
-node_modules/
-
-# Output of 'npm pack'
-*.tgz
-
-# Nuxt.js build / generate output
-dist/
-
-# Cloudflare
-.dev.vars
-.env
 .wrangler/
 worker-configuration.d.ts
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+!.dev.vars.example
+!.env.example

@@ -1,16 +1,23 @@
-#:schema https://www.unpkg.com/wrangler/config-schema.json
-# ref: <https://developers.cloudflare.com/workers/wrangler/configuration/>
+#:schema node_modules/wrangler/config-schema.json
 
-compatibility_date = "2026-03-27"
-compatibility_flags = ["nodejs_compat"]
-main = "./src/index.ts"
-minify = true
 name = "github-bot"
+main = "./src/index.ts"
+compatibility_date = "2026-03-27"
+compatibility_flags = ["nodejs_compat", "fetch_redirect_error"]
+minify = true
 send_metrics = false
 upload_source_maps = true
 
+[vars]
+APP_CLIENT_ID = "Iv23liGwjkBiRWgtL9KK"
+
+[secrets]
+required = ["PRIVATE_KEY", "WEBHOOK_SECRET", "BOT_APP_PRIVATE_KEY"]
+
+[[workflows]]
+name = "github-bot"
+binding = "SYNC"
+class_name = "SettingsWorkflow"
+
 [observability]
 enabled = true
-
-[vars]
-APP_ID = "1022004"

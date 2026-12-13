@@ -1,7 +1,7 @@
 {
   "extends": "@liblaf/config/tsconfig",
   "compilerOptions": {
-    "types": ["./worker-configuration.d.ts", "node"]
+    "types": ["./worker-configuration.d.ts", "node", "bun"]
   },
-  "exclude": ["**/dist/", "**/node_modules/", "bunup.config.ts"]
+  "include": ["src", "test", "*.config.ts"]
 }
