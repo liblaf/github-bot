@@ -13,7 +13,7 @@ import { loadRepository, syncGeneral } from "./sync/repository";
 import type { Context } from "./sync/repository";
 import { syncRulesets } from "./sync/rulesets";
 
-export { default } from "./webhook";
+export { default } from "./worker";
 
 const retries = { limit: 3, delay: "10 seconds", backoff: "exponential" } as const;
 // An empty repository needs time for the first push before we restrict branch creation.
@@ -47,9 +47,11 @@ export class SettingsWorkflow extends WorkflowEntrypoint<CloudflareBindings, Job
     { payload: job }: WorkflowEvent<Job>,
     step: WorkflowStep,
   ): Promise<number | SyncResult> {
-    if (job.mode === "all") {
+    if (job.mode === "all" || job.mode === "weekly") {
       return step.do("dispatch", { retries }, () => guarded(() => dispatchAll(this.env, job)));
     }
+
+    if (job.delaySeconds) await step.sleep("stagger sync", `${job.delaySeconds} seconds`);
 
     const sections = {
       actions: syncActions,
@@ -74,8 +76,10 @@ export class SettingsWorkflow extends WorkflowEntrypoint<CloudflareBindings, Job
         results[name] = await step.do(name, { retries: policy }, ({ attempt }) =>
           guarded(async () => {
             // Reuse the scoped token in memory only. Recheck eligibility on retry or replay.
-            if (!ctx || attempt > 1)
-              ctx = await loadRepository(await installation(this.env, job), job);
+            if (!ctx || attempt > 1) {
+              const { github } = await installation(this.env, job);
+              ctx = await loadRepository(github, job);
+            }
             return sync(ctx);
           }),
         );

@@ -2,7 +2,7 @@ import type { Octokit } from "@octokit/core";
 
 import { check, Pending } from "../github";
 import { eligible, ownerId, source, sourceId } from "../jobs";
-import type { Job, Repository } from "../jobs";
+import type { Repository, RepositoryJob } from "../jobs";
 
 // Read every switch with GraphQL. Only pull request settings need a REST write key.
 const fields = [
@@ -26,7 +26,7 @@ type Settings = Repository &
 
 export type Context = {
   github: Octokit;
-  job: Job;
+  job: RepositoryJob;
   template: Settings;
   repository: Settings;
   target: typeof source;
@@ -51,7 +51,7 @@ const query = `
   }
 `;
 
-export async function loadRepository(github: Octokit, job: Job): Promise<Context> {
+export async function loadRepository(github: Octokit, job: RepositoryJob): Promise<Context> {
   const { template, repository } = await github.graphql<{
     template: Settings | null;
     repository: Settings | null;

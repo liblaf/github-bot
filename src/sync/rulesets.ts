@@ -66,8 +66,8 @@ export async function syncRulesets({
     changes.push(`${existing ? "update" : "create"} ${desired.target} ruleset ${desired.name}`);
     if (job.dryRun) continue;
     check(
-      !existing || job.mode === "manual",
-      "Conflicting existing ruleset requires manual reconcile",
+      !existing || job.mode === "reconcile",
+      "Initialization cannot overwrite an existing ruleset",
     );
     if (
       !repository.defaultBranchRef &&

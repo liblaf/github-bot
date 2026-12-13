@@ -33,26 +33,45 @@ export function eligible(repo: Repository): boolean {
   );
 }
 
-export type Job = {
-  installationId: number;
+type JobBase = {
   repositoryId: number;
-  nodeId: string;
   delivery: string;
-  mode: "init" | "manual" | "all";
   dryRun: boolean;
 };
 
-export async function installation(env: CloudflareBindings, job: Job): Promise<Octokit> {
+export type RepositoryJob = JobBase & {
+  mode: "init" | "reconcile";
+  installationId: number;
+  nodeId: string;
+  delaySeconds?: number;
+};
+
+type BulkJob = JobBase & ({ mode: "all"; installationId: number } | { mode: "weekly" });
+export type Job = RepositoryJob | BulkJob;
+
+export async function installation(
+  env: CloudflareBindings,
+  job: Job,
+): Promise<{ github: Octokit; installationId: number }> {
   const app = appClient(env.APP_CLIENT_ID, env.APP_PRIVATE_KEY);
+  let installationId: number;
+  if (job.mode === "weekly") {
+    // Cron events have no signed webhook payload.
+    const { data } = await app.request("GET /repos/{owner}/{repo}/installation", source);
+    check(data.target_id === ownerId, "Unexpected installation owner");
+    installationId = data.id;
+  } else {
+    installationId = job.installationId;
+  }
   const scope =
-    job.mode === "all"
+    job.mode === "all" || job.mode === "weekly"
       ? { permissions: { metadata: "read" as const } }
       : { repository_ids: [sourceId, job.repositoryId] };
   const { data } = await app.request("POST /app/installations/{installation_id}/access_tokens", {
-    installation_id: job.installationId,
+    installation_id: installationId,
     ...scope,
   });
-  return new Client({ auth: data.token });
+  return { github: new Client({ auth: data.token }), installationId };
 }
 
 export async function submit(binding: Workflow<Job>, jobs: Job[]): Promise<void> {
@@ -69,9 +88,9 @@ export async function submit(binding: Workflow<Job>, jobs: Job[]): Promise<void>
   if (errors.some((error) => error.code !== 10405)) throw new Error("Workflow submission failed");
 }
 
-export async function dispatchAll(env: CloudflareBindings, job: Job): Promise<number> {
+export async function dispatchAll(env: CloudflareBindings, job: BulkJob): Promise<number> {
   check(job.repositoryId === controller.id, "Invalid controller");
-  const github = await installation(env, job);
+  const { github, installationId } = await installation(env, job);
   const repositories = pages(async (page) => {
     const { data } = await github.request("GET /installation/repositories", page);
     return { items: data.repositories, total: data.total_count };
@@ -80,11 +99,13 @@ export async function dispatchAll(env: CloudflareBindings, job: Job): Promise<nu
   // One GitHub page fits in one Workflow batch.
   let count = 0;
   for await (const batch of repositories) {
-    const jobs = batch.filter(eligible).map((repo): Job => ({
+    const jobs = batch.filter(eligible).map((repo, index): RepositoryJob => ({
       ...job,
-      mode: "manual",
+      mode: "reconcile",
+      installationId,
       repositoryId: Number(repo.id),
       nodeId: repo.node_id,
+      delaySeconds: job.mode === "weekly" ? (count + index) * 10 : 0,
     }));
     await submit(env.SYNC, jobs);
     count += jobs.length;

@@ -55,7 +55,7 @@ async function receive(
   } else {
     if (payload.action !== "reconcile" && payload.action !== "reconcile-all") return 204;
     if (payload.sender?.id !== ownerId) return 403;
-    mode = payload.action === "reconcile-all" ? "all" : "manual";
+    mode = payload.action === "reconcile-all" ? "all" : "reconcile";
     if (mode === "all" && (repo.id !== controller.id || repo.name !== controller.name)) return 403;
     const flag = payload.client_payload?.dry_run;
     if (flag !== undefined && typeof flag !== "boolean") return 400;
@@ -70,6 +70,13 @@ async function receive(
 }
 
 export default {
+  scheduled({ scheduledTime }: ScheduledController, { SYNC }: CloudflareBindings): Promise<void> {
+    const date = new Date(scheduledTime).toISOString().slice(0, 10);
+    return submit(SYNC, [
+      { mode: "weekly", delivery: `weekly-${date}`, repositoryId: controller.id, dryRun: false },
+    ]);
+  },
+
   async fetch(request: Request, env: CloudflareBindings): Promise<Response> {
     try {
       return new Response(null, { status: await receive(request, env) });

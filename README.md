@@ -1,8 +1,12 @@
 # github-bot
 
-The `liblaf-settings` GitHub App initializes new `liblaf` repositories from [liblaf/.github](https://github.com/liblaf/.github). The [Worker](src/webhook.ts) verifies the webhook and starts a [Cloudflare Workflow](src/index.ts) per repository. Both Cloudflare resources are named `github-bot`. Sync uses the GitHub API directly and works with GitHub Actions disabled.
+The `liblaf-settings` GitHub App initializes new `liblaf` repositories from [liblaf/.github](https://github.com/liblaf/.github). The [Worker](src/worker.ts) handles GitHub webhooks and a weekly Cron Trigger. It starts a [Cloudflare Workflow](src/index.ts) per repository. Both Cloudflare resources are named `github-bot`. Sync uses the GitHub API directly and works with GitHub Actions disabled.
 
-See the [sync policy](docs/settings.md) for the settings, repository exclusions and secret handling. Changes to the source do not trigger a bulk sync.
+## Weekly sync
+
+Every Sunday at 00:00 UTC (08:00 Singapore time), the [Cron Trigger](wrangler.toml) applies the same changes as `reconcile-all` with `dry_run=false`. The Worker looks up the App installation on `liblaf/.github`. Eligible repositories start 10 seconds apart to spread out GitHub API requests. See the [sync policy](docs/settings.md) for repository exclusions and secret handling.
+
+The weekly Workflow IDs are `weekly-YYYY-MM-DD-<repository-id>` using the scheduled UTC date. The parent uses the ID of `liblaf/github-bot`. To sync before the next run, use a manual dispatch.
 
 ## Manual sync
 
@@ -27,7 +31,7 @@ GitHub's HTTP 204 confirms receipt. Check the Workflow for the result.
 bunx wrangler workflows instances describe github-bot latest
 ```
 
-Automatic instance IDs are `init-<repository-id>`. Manual IDs are `<delivery-id>-<repository-id>`. A bulk instance returns the number of targets submitted. Each child reports its own result.
+New repository instance IDs are `init-<repository-id>`. Manual IDs are `<delivery-id>-<repository-id>`. A bulk instance returns the number of targets submitted. Each child reports its own result.
 
 If submission fails, redeliver the webhook from the App settings. Cloudflare deduplicates retained instance IDs. The Worker skips creation events older than 24 hours. After a failed sync, correct the cause and dispatch a new preview. Successful steps stay applied.
 

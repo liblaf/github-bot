@@ -8,6 +8,9 @@ minify = true
 send_metrics = false
 upload_source_maps = true
 
+[triggers]
+crons = ["0 0 * * SUN"]
+
 [vars]
 APP_CLIENT_ID = "Iv23liGwjkBiRWgtL9KK"
 

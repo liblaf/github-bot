@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 
 import { controller, ownerId, sourceId } from "../src/jobs";
 import type { Job } from "../src/jobs";
-import app from "../src/webhook";
+import app from "../src/worker";
 
 const repo = {
   id: 42,
@@ -16,8 +16,22 @@ const repo = {
 };
 const payload = { installation: { id: 17 }, sender: { id: ownerId }, repository: repo };
 
-async function send(event: string, fields: object, code?: number, tamper = false) {
+function workerEnv(code?: number) {
   const instances: WorkflowInstanceCreateOptions<Job>[] = [];
+  const env = {
+    WEBHOOK_SECRET: "test-secret",
+    SYNC: {
+      createBatch(batch: { instances: WorkflowInstanceCreateOptions<Job>[] }) {
+        instances.push(...batch.instances);
+        return { errors: code ? [{ code }] : [] };
+      },
+    },
+  };
+  return { instances, env: env as unknown as CloudflareBindings };
+}
+
+async function send(event: string, fields: object, code?: number, tamper = false) {
+  const { instances, env } = workerEnv(code);
   const body = JSON.stringify({ ...payload, ...fields });
   const signature = createHmac("sha256", "test-secret").update(body).digest("hex");
   const request = new Request("https://worker.test/api/github/webhooks", {
@@ -29,18 +43,28 @@ async function send(event: string, fields: object, code?: number, tamper = false
       "X-GitHub-Delivery": "abc-123",
     },
   });
-  const env = {
-    WEBHOOK_SECRET: "test-secret",
-    SYNC: {
-      createBatch(batch: { instances: WorkflowInstanceCreateOptions<Job>[] }) {
-        instances.push(...batch.instances);
-        return { errors: code ? [{ code }] : [] };
-      },
-    },
-  };
-  const response = await app.fetch(request, env as unknown as CloudflareBindings);
+  const response = await app.fetch(request, env);
   return { status: response.status, instances };
 }
+
+test("weekly sync applies changes once per scheduled UTC date", async () => {
+  const { instances, env } = workerEnv();
+  const tick = { scheduledTime: Date.UTC(2026, 11, 20), cron: "0 0 * * SUN", noRetry() {} };
+  await app.scheduled(tick, env);
+  await app.scheduled(tick, env);
+  await app.scheduled({ ...tick, scheduledTime: Date.UTC(2026, 11, 27) }, env);
+  expect(instances[0]).toEqual({
+    id: `weekly-2026-12-20-${controller.id}`,
+    params: {
+      mode: "weekly",
+      delivery: "weekly-2026-12-20",
+      repositoryId: controller.id,
+      dryRun: false,
+    },
+  });
+  expect(instances[1]).toEqual(instances[0]);
+  expect(instances[2]?.id).toBe(`weekly-2026-12-27-${controller.id}`);
+});
 
 test("accepts a new repo only after durable submission, including redelivery", async () => {
   const created = { action: "created" };
@@ -69,7 +93,7 @@ test("accepts a new repo only after durable submission, including redelivery", a
 
 test("uses the signed installation ID and rejects invalid or missing IDs", async () => {
   const call = (installation: unknown) => send("repository", { action: "created", installation });
-  expect((await call({ id: 99 })).instances[0]?.params?.installationId).toBe(99);
+  expect((await call({ id: 99 })).instances[0]?.params).toMatchObject({ installationId: 99 });
   for (const value of [undefined, { id: 0 }, { id: -1 }, { id: "17" }, { id: 1.5 }]) {
     expect(await call(value)).toEqual({ status: 400, instances: [] });
   }
@@ -103,7 +127,7 @@ test("dispatch is owner-only, takes its target from GitHub and defaults to dry-r
       installationId: 17,
       repositoryId: 42,
       nodeId: "R_42",
-      mode: "manual",
+      mode: "reconcile",
       dryRun: true,
       delivery: "abc-123",
     },
@@ -118,6 +142,5 @@ test("dispatch is owner-only, takes its target from GitHub and defaults to dry-r
     action: "reconcile-all",
     repository: { ...repo, id: controller.id, name: "github-bot" },
   });
-  expect(all.instances[0]?.params?.mode).toBe("all");
-  expect(all.instances[0]?.params?.installationId).toBe(17);
+  expect(all.instances[0]?.params).toMatchObject({ mode: "all", installationId: 17, dryRun: true });
 });
