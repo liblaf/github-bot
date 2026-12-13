@@ -12,7 +12,7 @@ upload_source_maps = true
 APP_CLIENT_ID = "Iv23liGwjkBiRWgtL9KK"
 
 [secrets]
-required = ["PRIVATE_KEY", "WEBHOOK_SECRET", "BOT_APP_PRIVATE_KEY"]
+required = ["APP_PRIVATE_KEY", "WEBHOOK_SECRET", "BOT_APP_PRIVATE_KEY"]
 
 [[workflows]]
 name = "github-bot"

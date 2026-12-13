@@ -39,7 +39,7 @@ If submission fails, redeliver the webhook from the App settings. Cloudflare ded
 
 | Secret                | Value                                                     |
 | --------------------- | --------------------------------------------------------- |
-| `PRIVATE_KEY`         | Signing key of `liblaf-settings`                          |
+| `APP_PRIVATE_KEY`     | Signing key of `liblaf-settings`                          |
 | `WEBHOOK_SECRET`      | GitHub webhook secret                                     |
 | `BOT_APP_PRIVATE_KEY` | Key of the separate bot identified by `bot/APP_CLIENT_ID` |
 

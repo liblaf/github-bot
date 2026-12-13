@@ -43,7 +43,7 @@ export type Job = {
 };
 
 export async function installation(env: CloudflareBindings, job: Job): Promise<Octokit> {
-  const app = appClient(env.APP_CLIENT_ID, env.PRIVATE_KEY);
+  const app = appClient(env.APP_CLIENT_ID, env.APP_PRIVATE_KEY);
   const scope =
     job.mode === "all"
       ? { permissions: { metadata: "read" as const } }

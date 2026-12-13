@@ -1,4 +1,4 @@
 # -*- mode: dotenv; -*-
-PRIVATE_KEY='***'
+APP_PRIVATE_KEY='***'
 WEBHOOK_SECRET='***'
 BOT_APP_PRIVATE_KEY=''
