@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
 
-import { controller, ownerId, sourceId } from "../src/jobs";
+import { controller, ownerId, source, sourceId } from "../src/jobs";
 import type { Job } from "../src/jobs";
 import app from "../src/worker";
 
@@ -54,7 +54,7 @@ test("weekly sync applies changes once per scheduled UTC date", async () => {
   await app.scheduled(tick, env);
   await app.scheduled({ ...tick, scheduledTime: Date.UTC(2026, 11, 27) }, env);
   expect(instances[0]).toEqual({
-    id: `weekly-2026-12-20-${controller.id}`,
+    id: "bulk-weekly-2026-12-20",
     params: {
       mode: "weekly",
       delivery: "weekly-2026-12-20",
@@ -63,7 +63,7 @@ test("weekly sync applies changes once per scheduled UTC date", async () => {
     },
   });
   expect(instances[1]).toEqual(instances[0]);
-  expect(instances[2]?.id).toBe(`weekly-2026-12-27-${controller.id}`);
+  expect(instances[2]?.id).toBe("bulk-weekly-2026-12-27");
 });
 
 test("accepts a new repo only after durable submission, including redelivery", async () => {
@@ -99,10 +99,10 @@ test("uses the signed installation ID and rejects invalid or missing IDs", async
   }
 });
 
-test("never initializes the source, controller, stale, archived or forked repos", async () => {
+test("skips the source, stale events, archived, forked and disabled repositories", async () => {
   for (const overrides of [
     { id: sourceId },
-    { id: controller.id },
+    { name: source.repo },
     { created_at: "2020-01-01" },
     { archived: true },
     { fork: true },
@@ -138,9 +138,18 @@ test("dispatch is owner-only, takes its target from GitHub and defaults to dry-r
   expect((await call({ client_payload: { dry_run: "false" } })).status).toBe(400);
   expect((await call({ sender: { id: 99 } })).status).toBe(403);
   expect((await call({ action: "reconcile-all" })).status).toBe(403);
-  const all = await call({
-    action: "reconcile-all",
-    repository: { ...repo, id: controller.id, name: "github-bot" },
+});
+
+test("the controller can sync itself under a different ID from the bulk job", async () => {
+  const repository = { ...repo, ...controller };
+  const single = await send("repository_dispatch", { action: "reconcile", repository });
+  const all = await send("repository_dispatch", { action: "reconcile-all", repository });
+  expect(single.instances[0]).toMatchObject({
+    id: `abc-123-${controller.id}`,
+    params: { mode: "reconcile", repositoryId: controller.id, dryRun: true },
   });
-  expect(all.instances[0]?.params).toMatchObject({ mode: "all", installationId: 17, dryRun: true });
+  expect(all.instances[0]).toMatchObject({
+    id: "bulk-abc-123",
+    params: { mode: "all", installationId: 17, repositoryId: controller.id, dryRun: true },
+  });
 });

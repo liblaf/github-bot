@@ -1,6 +1,6 @@
 # Sync policy
 
-[Repository selection](../src/jobs.ts) excludes `liblaf/.github`, `liblaf/github-bot`, forks, archived repositories and disabled repositories. The Worker checks the owner and repository IDs before applying changes. A manual single-repository sync targets the repository that received the event.
+[Repository selection](../src/jobs.ts) excludes the source `liblaf/.github`, forks, archived repositories and disabled repositories. The Worker checks the owner and repository IDs before applying changes. A manual single-repository sync targets the repository that received the event. `liblaf/github-bot` accepts `reconcile-all` and follows the same sync policy as other targets.
 
 ## General
 

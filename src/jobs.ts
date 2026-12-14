@@ -24,9 +24,7 @@ export function eligible(repo: Repository): boolean {
     Number.isSafeInteger(id) &&
     id > 0 &&
     id !== sourceId &&
-    id !== controller.id &&
     repo.name !== source.repo &&
-    repo.name !== controller.name &&
     repo.archived === false &&
     repo.fork === false &&
     !repo.disabled
@@ -82,13 +80,18 @@ export async function installation(
 
 export async function submit(binding: Workflow<Job>, jobs: Job[]): Promise<void> {
   if (!jobs.length) return;
-  const instances = jobs.map((params) => ({
-    id:
-      params.mode === "init"
-        ? `init-${params.repositoryId}`
-        : `${params.delivery}-${params.repositoryId}`,
-    params,
-  }));
+  const instances = jobs.map((params) => {
+    const { mode, delivery, repositoryId } = params;
+    switch (mode) {
+      case "init":
+        return { id: `init-${repositoryId}`, params };
+      case "reconcile":
+        return { id: `${delivery}-${repositoryId}`, params };
+      case "all":
+      case "weekly":
+        return { id: `bulk-${delivery}`, params };
+    }
+  });
   const { errors } = await binding.createBatch({ instances });
   // GitHub redelivery and partial batch retries reuse existing instance IDs.
   if (errors.some((error) => error.code !== 10405)) throw new Error("Workflow submission failed");

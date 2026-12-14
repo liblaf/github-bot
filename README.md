@@ -6,7 +6,7 @@ The `liblaf-settings` GitHub App initializes new `liblaf` repositories from [lib
 
 Every Sunday at 00:00 UTC (08:00 Singapore time), the [Cron Trigger](wrangler.toml) applies the same changes as `reconcile-all` with `dry_run=false`. The Worker looks up the App installation on the `liblaf` account. Eligible repositories start 10 seconds apart to spread out GitHub API requests. See the [sync policy](docs/settings.md) for repository exclusions and secret handling.
 
-The weekly Workflow IDs are `weekly-YYYY-MM-DD-<repository-id>` using the scheduled UTC date. The parent uses the ID of `liblaf/github-bot`. To sync before the next run, use a manual dispatch.
+The weekly parent Workflow uses `bulk-weekly-YYYY-MM-DD` with the scheduled UTC date. Each repository, including `liblaf/github-bot`, gets its own `weekly-YYYY-MM-DD-<repository-id>` instance. To sync before the next run, use a manual dispatch.
 
 ## Manual sync
 
@@ -31,7 +31,7 @@ GitHub's HTTP 204 confirms receipt. Check the Workflow for the result.
 bunx wrangler workflows instances describe github-bot latest
 ```
 
-New repository instance IDs are `init-<repository-id>`. Manual IDs are `<delivery-id>-<repository-id>`. A bulk instance returns the number of targets submitted. Each child reports its own result.
+New repository instance IDs are `init-<repository-id>`. Manual sync uses `<delivery-id>-<repository-id>` for each repository. The `reconcile-all` parent uses `bulk-<delivery-id>` and returns the number of targets submitted. Each child reports its own result.
 
 If submission fails, redeliver the webhook from the App settings. Cloudflare deduplicates retained instance IDs. The Worker skips creation events older than 24 hours. After a failed sync, correct the cause and dispatch a new preview. Successful steps stay applied.
 
