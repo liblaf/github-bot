@@ -1,6 +1,6 @@
 import { verify } from "@octokit/webhooks-methods";
 
-import { controller, eligible, ownerId, submit } from "./jobs";
+import { controller, eligible, ownerId, sourceId, submit } from "./jobs";
 import type { Job, Repository } from "./jobs";
 
 type Payload = {
@@ -47,7 +47,7 @@ async function receive(
   let mode: Job["mode"];
   let dryRun = false;
   if (event === "repository") {
-    if (payload.action !== "created") return 204;
+    if (payload.action !== "created" || repo.id === sourceId) return 204;
     // Ignore stale creation events that can outlive Cloudflare's deduplication window.
     const age = Date.now() - Date.parse(repo.created_at);
     if (!Number.isFinite(age) || age > 86_400_000) return 204;

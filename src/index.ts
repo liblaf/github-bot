@@ -4,7 +4,7 @@ import type { WorkflowEvent, WorkflowStep } from "cloudflare:workers";
 import { NonRetryableError } from "cloudflare:workflows";
 
 import { Pending, Problem } from "./github";
-import { dispatchAll, findInstallation, installation } from "./jobs";
+import { dispatchAll, findInstallation, installation, sourceId } from "./jobs";
 import type { Job } from "./jobs";
 import { syncActions, syncPages } from "./sync/actions";
 import { syncEnvironments } from "./sync/environments";
@@ -79,6 +79,7 @@ export class SettingsWorkflow extends WorkflowEntrypoint<CloudflareBindings, Job
     const failed: string[] = [];
     let ctx: Context | undefined;
     for (const [name, sync] of Object.entries(sections)) {
+      if (job.repositoryId === sourceId && name !== "labels") continue;
       const policy = name === "rulesets" ? branchRetries : retries;
       try {
         results[name] = await step.do(name, { retries: policy }, ({ attempt }) =>

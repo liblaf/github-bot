@@ -1,6 +1,8 @@
 # Sync policy
 
-[Repository selection](../src/jobs.ts) excludes the source `liblaf/.github`, forks, archived repositories and disabled repositories. The Worker checks the owner and repository IDs before applying changes. A manual single-repository sync targets the repository that received the event. `liblaf/github-bot` accepts `reconcile-all` and follows the same sync policy as other targets.
+[Repository selection](../src/jobs.ts) excludes forks, archived repositories and disabled repositories. The Worker checks the owner and repository IDs before applying changes. A manual single-repository sync targets the repository that received the event. `liblaf/github-bot` accepts `reconcile-all` and follows the same sync policy as other targets.
+
+The source `liblaf/.github` skips initialization. Single-repository, bulk and weekly syncs run only the labels step for it. The installation token for this step is scoped to the source repository with Contents read and Issues write permissions.
 
 ## General
 
@@ -34,7 +36,7 @@
 
 [Environment sync](../src/sync/environments.ts) skips empty environments and creates missing ones only when there is data to write. It updates variables, adds missing secrets and preserves existing secrets, extra data and deployment rules. New environments do not inherit reviewer or branch restrictions.
 
-Every eligible repository receives the mapped secrets. Anyone able to run a workflow in an unprotected environment may be able to use its credentials. GitHub only exposes secret names, so existing secrets require separate rotation.
+Every eligible repository except the source receives the mapped secrets. Anyone able to run a workflow in an unprotected environment may be able to use its credentials. GitHub only exposes secret names, so existing secrets require separate rotation.
 
 The [Workflow](../src/index.ts) maps `BOT_APP_PRIVATE_KEY` to `bot/APP_PRIVATE_KEY`. It verifies the bot against the source environment's `APP_CLIENT_ID` and encrypts the value with the target environment's public key. The settings App's own signing key stays in the Worker.
 

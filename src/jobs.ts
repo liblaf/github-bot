@@ -19,12 +19,13 @@ export type Repository = {
 
 export function eligible(repo: Repository): boolean {
   const id = Number(repo.id);
+  const sourceById = id === sourceId;
+  const sourceByName = repo.name === source.repo;
   return (
     Number(repo.owner?.id) === ownerId &&
     Number.isSafeInteger(id) &&
     id > 0 &&
-    id !== sourceId &&
-    repo.name !== source.repo &&
+    sourceById === sourceByName &&
     repo.archived === false &&
     repo.fork === false &&
     !repo.disabled
@@ -67,10 +68,17 @@ export async function installation(
   repositoryId?: number,
 ): Promise<Octokit> {
   const app = appClient(env.APP_CLIENT_ID, env.APP_PRIVATE_KEY);
-  const scope =
-    repositoryId === undefined
-      ? { permissions: { metadata: "read" as const } }
-      : { repository_ids: [sourceId, repositoryId] };
+  let scope;
+  if (repositoryId === undefined) {
+    scope = { permissions: { metadata: "read" } as const };
+  } else if (repositoryId === sourceId) {
+    scope = {
+      repository_ids: [sourceId],
+      permissions: { contents: "read", issues: "write" } as const,
+    };
+  } else {
+    scope = { repository_ids: [sourceId, repositoryId] };
+  }
   const { data } = await app.request("POST /app/installations/{installation_id}/access_tokens", {
     installation_id: installationId,
     ...scope,

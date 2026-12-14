@@ -1,5 +1,7 @@
-import { expect, test } from "bun:test";
+import { expect, mock, test } from "bun:test";
 import { createHmac } from "node:crypto";
+
+import type { WorkflowStep } from "cloudflare:workers";
 
 import { controller, ownerId, source, sourceId } from "../src/jobs";
 import type { Job } from "../src/jobs";
@@ -101,6 +103,7 @@ test("uses the signed installation ID and rejects invalid or missing IDs", async
 
 test("skips the source, stale events, archived, forked and disabled repositories", async () => {
   for (const overrides of [
+    { id: sourceId, name: source.repo },
     { id: sourceId },
     { name: source.repo },
     { created_at: "2020-01-01" },
@@ -114,6 +117,46 @@ test("skips the source, stale events, archived, forked and disabled repositories
     });
     expect(result).toEqual({ status: 204, instances: [] });
   }
+});
+
+test("reconcile accepts the source only when both its ID and name match", async () => {
+  const repository = { ...repo, id: sourceId, name: source.repo, node_id: "S" };
+  const call = (target: typeof repo) =>
+    send("repository_dispatch", { action: "reconcile", repository: target });
+  const { instances } = await call(repository);
+  expect(instances[0]).toMatchObject({
+    id: `abc-123-${sourceId}`,
+    params: { mode: "reconcile", repositoryId: sourceId, nodeId: "S", dryRun: true },
+  });
+  for (const target of [
+    { ...repository, name: "renamed" },
+    { ...repository, id: 123 },
+    { ...repository, archived: true },
+  ]) {
+    expect(await call(target)).toEqual({ status: 204, instances: [] });
+  }
+});
+
+test("the source workflow runs only the labels step", async () => {
+  await mock.module("cloudflare:workers", () => ({ WorkflowEntrypoint: class {} }));
+  await mock.module("cloudflare:workflows", () => ({ NonRetryableError: Error }));
+  const { SettingsWorkflow } = await import("../src/index");
+  const workflow = new SettingsWorkflow({} as ExecutionContext, workerEnv().env);
+  const { instances } = await send("repository_dispatch", {
+    action: "reconcile",
+    repository: { ...repo, id: sourceId, name: source.repo, node_id: "S" },
+    client_payload: { dry_run: false },
+  });
+  const run = await workflow.run(
+    {
+      payload: instances[0]!.params!,
+      instanceId: instances[0]!.id!,
+      workflowName: "github-bot",
+      timestamp: new Date(),
+    },
+    { do: async () => [] } as unknown as WorkflowStep,
+  );
+  expect(run).toEqual({ repositoryId: sourceId, dryRun: false, results: { labels: [] } });
 });
 
 test("dispatch is owner-only, takes its target from GitHub and defaults to dry-run", async () => {

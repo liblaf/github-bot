@@ -2,6 +2,8 @@
 
 The `liblaf-settings` GitHub App initializes new `liblaf` repositories from [liblaf/.github](https://github.com/liblaf/.github). The [Worker](src/worker.ts) handles GitHub webhooks and a weekly Cron Trigger. It starts a [Cloudflare Workflow](src/index.ts) per repository. Both Cloudflare resources are named `github-bot`. Sync uses the GitHub API directly and works with GitHub Actions disabled.
 
+Manual and weekly syncs also apply [labels.yaml](https://github.com/liblaf/.github/blob/main/.github/labels.yaml) to `liblaf/.github` itself. All other settings on the source repository stay untouched.
+
 ## Weekly sync
 
 Every Sunday at 00:00 UTC (08:00 Singapore time), the [Cron Trigger](wrangler.toml) applies the same changes as `reconcile-all` with `dry_run=false`. The Worker looks up the App installation on the `liblaf` account. Eligible repositories start 10 seconds apart to spread out GitHub API requests. See the [sync policy](docs/settings.md) for repository exclusions and secret handling.
