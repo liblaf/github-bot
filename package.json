@@ -1,6 +1,6 @@
 {
   "name": "@liblaf/github-bot",
-  "version": "0.1.13",
+  "version": "0.1.14",
   "description": "Sync liblaf repository settings with a GitHub App on Cloudflare Workers.",
   "homepage": "https://github.com/liblaf/github-bot",
   "bugs": {
