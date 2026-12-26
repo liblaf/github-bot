@@ -70,6 +70,6 @@
     "oxlint-tsgolint": "7.1.2000",
     "smee-client": "5.0.0",
     "typescript": "7.1.2",
-    "wrangler": "4.176.2"
+    "wrangler": "4.177.0"
   }
 }
